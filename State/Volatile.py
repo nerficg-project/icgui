@@ -160,8 +160,9 @@ class CameraState(metaclass=Singleton):
             self.current_view.c2w = self.dataset_poses[self.dataset_split][gt_idx].c2w_numpy
         self.current_view.timestamp = TimeState().timestamp
 
-        # Reset global frame index if moved
+        # Reset camera and frame indices if moved
         if GlobalState().input_manager.control_scheme.has_moved:
+            self.current_view.camera_index = -1
             self.current_view.global_frame_idx = -1
             self.current_view.frame_idx = -1
 

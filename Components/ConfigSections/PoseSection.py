@@ -111,6 +111,7 @@ class PoseSection(Section):
                 if changed:
                     pose: View = poses[split][0]
                     camera_state.dataset_split = split
+                    camera_state.current_view.camera_index = pose.camera_index
                     camera_state.current_view.frame_idx = pose.frame_idx
                     camera_state.current_view.global_frame_idx = pose.global_frame_idx
                     input_manager.control_scheme.ease_to(to_c2w=pose.c2w_numpy, to_timestamp=pose.timestamp)
@@ -125,6 +126,7 @@ class PoseSection(Section):
             for i, pose in enumerate(poses[camera_state.dataset_split]):
                 if imgui.selectable(f'Pose {i}', False)[0]:
                     input_manager.control_scheme.ease_to(to_c2w=pose.c2w_numpy, to_timestamp=pose.timestamp)
+                    camera_state.current_view.camera_index = pose.camera_index
                     camera_state.current_view.frame_idx = pose.frame_idx
                     camera_state.current_view.global_frame_idx = pose.global_frame_idx
                     self._last_pose_idx = i
@@ -174,6 +176,7 @@ class PoseSection(Section):
 
         pose: View = camera_state.dataset_poses[camera_state.dataset_split][cam_idx]
         camera.ease_to(to_c2w=pose.c2w_numpy, to_timestamp=pose.timestamp)
+        camera_state.current_view.camera_index = pose.camera_index
         camera_state.current_view.frame_idx = pose.frame_idx
         camera_state.current_view.global_frame_idx = pose.global_frame_idx
         self._last_pose_idx = cam_idx
@@ -186,6 +189,7 @@ class PoseSection(Section):
             return
         self._last_pose_idx = (self._last_pose_idx + increment) % len(poses)
         pose = poses[self._last_pose_idx]
+        camera_state.current_view.camera_index = pose.camera_index
         camera_state.current_view.frame_idx = pose.frame_idx
         camera_state.current_view.global_frame_idx = pose.global_frame_idx
         GlobalState().input_manager.control_scheme.ease_to(to_c2w=pose.c2w_numpy, to_timestamp=pose.timestamp)
@@ -206,5 +210,6 @@ class PoseSection(Section):
         if camera_state.dataset_poses[camera_state.dataset_split]:
             pose = camera_state.dataset_poses[camera_state.dataset_split][0]
             global_state.input_manager.control_scheme.ease_to(to_c2w=pose.c2w_numpy, to_timestamp=pose.timestamp)
+            camera_state.current_view.camera_index = pose.camera_index
             camera_state.current_view.frame_idx = pose.frame_idx
             camera_state.current_view.global_frame_idx = pose.global_frame_idx
