@@ -202,6 +202,7 @@ class KeyframeSegmentedAnimation(Animation):
     keyframes: list[Keyframe]
     fps: int = 30
     loop: bool = False
+    spline: bool = False
     # Output resolution the keyframe cameras are adapted to, None for the current GUI resolution
     resolution: tuple[int, int] | None = None
     crop_to_resolution: bool = False
@@ -322,13 +323,40 @@ class KeyframeSegmentedAnimation(Animation):
         to_position = self._trajectory_controller.position
         to_rotation = self._trajectory_controller.rotation
 
-        setattr(self._trajectory_controller, 'position', self.lerp(from_position, to_position, easing_t))
+        if self.spline:
+            position = self._catmull_rom(segment, from_position, to_position, easing_t)
+        else:
+            position = self.lerp(from_position, to_position, easing_t)
+        setattr(self._trajectory_controller, 'position', position)
         setattr(self._trajectory_controller, 'rotation', self.slerp(from_rotation, to_rotation, easing_t))
         timestamp = self.lerp(from_keyframe.timestamp, to_keyframe.timestamp, easing_t)
         camera = None
         if with_camera:
             camera = interpolate_cameras(self._rescale(from_keyframe.camera), self._rescale(to_keyframe.camera), easing_t)
         return self._trajectory_controller.c2w, timestamp, camera
+
+    def _catmull_rom(self, segment: int, from_position: np.ndarray, to_position: np.ndarray, t: float) -> np.ndarray:
+        """Interpolates the position between two keyframes along a centripetal Catmull-Rom spline."""
+        num_keyframes = len(self.keyframes)
+        # Reflect the missing outer control points at the start and end of the trajectory if not looping
+        if self.loop or segment > 0:
+            self._trajectory_controller.c2w = self.keyframes[segment - 1].c2w
+            prev_position = self._trajectory_controller.position
+        else:
+            prev_position = 2 * from_position - to_position
+        if self.loop or segment + 2 < num_keyframes:
+            self._trajectory_controller.c2w = self.keyframes[(segment + 2) % num_keyframes].c2w
+            next_position = self._trajectory_controller.position
+        else:
+            next_position = 2 * to_position - from_position
+
+        # Barry-Goldman pyramid, knot intervals are clamped to avoid division by zero for coinciding keyframes
+        points = (prev_position, from_position, to_position, next_position)
+        knots = np.cumsum([0.0] + [max(np.linalg.norm(q - p) ** 0.5, 1e-6) for p, q in itertools.pairwise(points)])
+        t = knots[1] + t * (knots[2] - knots[1])
+        a = [((knots[i + 1] - t) * points[i] + (t - knots[i]) * points[i + 1]) / (knots[i + 1] - knots[i]) for i in range(3)]
+        b = [((knots[i + 2] - t) * a[i] + (t - knots[i]) * a[i + 1]) / (knots[i + 2] - knots[i]) for i in range(2)]
+        return ((knots[2] - t) * b[0] + (t - knots[1]) * b[1]) / (knots[2] - knots[1])
 
     def _set_camera(self, camera: BaseCamera):
         CameraState().set_camera(camera)
@@ -353,6 +381,7 @@ class TrajectoryRendererSection(Section):
 
     fps: int = 30  # Frames per second for the trajectory
     loop: bool = True  # Whether the trajectory should loop when played
+    spline: bool = False  # Whether camera positions follow a spline through the keyframes instead of straight lines
 
     _camera_section: CameraSection = field(init=False)  # Renders keyframe camera settings, synced when the GUI camera is replaced
     _keyframes: list[Keyframe] = field(init=False, default_factory=list)
@@ -399,7 +428,7 @@ class TrajectoryRendererSection(Section):
         self._trajectory_modified = False
 
         # Rebuild trajectory visualization
-        animation = KeyframeSegmentedAnimation(keyframes=[df for df in self._keyframes], fps=self.fps, loop=self.loop)
+        animation = KeyframeSegmentedAnimation(keyframes=[df for df in self._keyframes], fps=self.fps, loop=self.loop, spline=self.spline)
         vis_data = OverlayState().additional_overlay_data['Trajectory Frustums']
         vis_data['keyframe_poses'] = [kf.c2w for kf in self._keyframes if kf.identifier != self._keyframe_selected]
         vis_data['selected_keyframe_poses'] = [kf.c2w for kf in self._keyframes if kf.identifier == self._keyframe_selected]
@@ -477,6 +506,12 @@ class TrajectoryRendererSection(Section):
         if changed:
             self._trajectory_modified = True
 
+        changed, self.spline = styled_toggle('Spline Path', self.spline)
+        help_indicator('Whether the camera should move along a smooth spline through the keyframe positions '
+                       'instead of straight lines between them. Rotations are not affected.')
+        if changed:
+            self._trajectory_modified = True
+
         _, override_resolution = styled_toggle(
             'Override Render Resolution',
             self._resolution_override is not None
@@ -518,6 +553,7 @@ class TrajectoryRendererSection(Section):
                     keyframes=self._keyframes,
                     fps=self.fps,
                     loop=self.loop,
+                    spline=self.spline,
                     camera_callback=self._camera_section.sync_with_current_camera,
                 ))
         tooltip('Stop the current preview animation.' if animation_running else 'Run a preview of this animation in the GUI at the selected FPS.')
@@ -532,6 +568,7 @@ class TrajectoryRendererSection(Section):
                 keyframes=self._keyframes,
                 fps=self.fps,
                 loop=self.loop,
+                spline=self.spline,
                 resolution=self._render_resolution,
                 crop_to_resolution=self._crop_to_resolution,
                 maintain_pixel_aspect=self._maintain_pixel_aspect,
