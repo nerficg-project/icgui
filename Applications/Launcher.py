@@ -19,6 +19,7 @@ from ICGui.util.Enums import CallbackType
 class Launcher:
     """Launcher GUI class for configuring the main GUI before launching it"""
     DIRECTORY_SELECTOR_TIMEOUT = 1000 // 30  # ms, high values slow down rendering in the background while the dialog is open
+    LAUNCH_SHORTCUTS = [imgui.Key.enter, imgui.Key.keypad_enter]
 
     def __init__(self):
         self.config: 'LaunchConfig | None' = None
@@ -85,6 +86,11 @@ class Launcher:
     def _render(self) -> bool:
         """Renders the ImGui components"""
         row_height = imgui.get_frame_height_with_spacing()
+        # Register launch hotkey press, discard if any input is selected
+        launch_shortcut = (
+            not imgui.is_any_item_active()
+            and any(imgui.is_key_pressed(key, repeat=False) for key in self.LAUNCH_SHORTCUTS)
+        )
 
         # Set up screen filling window
         flags = (imgui.WindowFlags_.no_title_bar | imgui.WindowFlags_.no_resize | imgui.WindowFlags_.no_move
@@ -100,7 +106,7 @@ class Launcher:
                 self._render_gui_settings()
 
             # Render footer with accept button
-            keep_open = self._render_footer()
+            keep_open = self._render_footer() and not launch_shortcut
 
         imgui.render()
         imgui.end_frame()
@@ -138,7 +144,7 @@ class Launcher:
             if imgui.is_item_hovered():
                 imgui.begin_tooltip()
                 if self.config.valid:
-                    imgui.text('Save settings and launch the viewer...')
+                    imgui.text('Save settings and launch the viewer (Enter)...')
                 else:
                     imgui.text('Configuration invalid - hover the red inputs for details.')
                 imgui.end_tooltip()
