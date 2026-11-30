@@ -45,9 +45,8 @@ class ConfigWindow(Window):
         self.sections.append(OverlaysSection())
         self.sections.append(TrajectoryRendererSection(camera_section=camera_section))
 
-        advanced_section = AdvancedSection()
-        self.sections.append(FoveatedSection(advanced_section=advanced_section))
-        self.sections.append(advanced_section)
+        self.sections.append(FoveatedSection())
+        self.sections.append(AdvancedSection())
 
         self.sections.append(ControlsSection())
         self.sections.append(KeybindsSection())

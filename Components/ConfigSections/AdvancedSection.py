@@ -10,7 +10,7 @@ from imgui_bundle import imgui, icons_fontawesome_6 as fa
 import Framework
 from ICGui.Components.BufferedInputs import buffered_input_int, buffered_input_float
 from ICGui.Components.StyledToggle import styled_toggle
-from ICGui.State.Volatile import GlobalState
+from ICGui.State.Volatile import GlobalState, RendererSettingsState
 from .Section import Section
 
 
@@ -21,9 +21,7 @@ class AdvancedSection(Section):
     always_open: bool = False
     default_open: bool = False
 
-    _available_settings: dict[str, dict[str, Any]] = field(init=False, default_factory=lambda: {})
     _render_interval: int = field(init=False, default_factory=lambda: Framework.config.TRAINING.GUI.RENDER_INTERVAL)
-    ignore_prefix: tuple[str, ...] = field(init=False, default=tuple())
 
     GUI_SETTINGS_REGEX: ClassVar[re.Pattern] = re.compile('^_icgui_')
 
@@ -48,33 +46,20 @@ class AdvancedSection(Section):
 
     def _render_renderer_settings(self):
         imgui.separator_text('Renderer')
-        self._available_settings.setdefault('Renderer', {})
+        settings = RendererSettingsState()
 
         changes = {}
-        for key, value in self._available_settings['Renderer'].items():
-            if key.startswith(self.ignore_prefix):
+        for key, value in settings.values.items():
+            if key.startswith(settings.claimed):
                 continue
             key_str = self.GUI_SETTINGS_REGEX.sub('', key.replace('Renderer.', '')).replace('_', ' ').title()
             changed, value = self._render_setting(value, label=key_str)
 
             if changed:
                 changes[key] = value
-                self._available_settings['Renderer'][key] = value
+                settings.values[key] = value
         if changes:
             GlobalState().shared.configurable_changes = changes
-
-    def _update_available_settings(self):
-        new_configurables = GlobalState().shared.configurable_advertisements
-
-        if new_configurables is None:
-            return
-
-        self._available_settings.setdefault('Renderer', {})
-        for key, value in new_configurables:
-            if key not in self._available_settings['Renderer']:
-                self._available_settings['Renderer'][key] = value
-            else:
-                self._available_settings['Renderer'][key] = value
 
     @singledispatchmethod
     def _render_setting(self, value: Any, /, *, label: str) -> tuple[bool, Any]:
@@ -113,9 +98,7 @@ class AdvancedSection(Section):
         return changed, changed_values
 
     def render(self):
-        self._update_available_settings()
-
         # Do not render the section if there are no available settings
-        if sum(len(self._available_settings[key]) for key in self._available_settings) < 1:
+        if not RendererSettingsState().values:
             return
         super().render()

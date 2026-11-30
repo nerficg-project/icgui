@@ -580,6 +580,23 @@ class TimeState(metaclass=Singleton):
 
 
 @dataclass(slots=True)
+class RendererSettingsState(metaclass=Singleton):
+    """Dataclass to store the renderer settings advertised by the render process, shared by the Advanced Settings
+    section and the sections with custom widgets for some of them"""
+    values: dict[str, Any] = field(default_factory=dict)  # 'Renderer.<KEY>' -> value
+    claimed: tuple[str, ...] = ()  # Key prefixes rendered by custom sections, hidden from Advanced Settings
+
+    def update(self):
+        """Receives the settings advertised by the render process."""
+        self.values.update(GlobalState().shared.configurable_advertisements)
+
+    def set(self, key: str, value: Any):
+        """Sets a setting locally and sends it to the render process."""
+        self.values[key] = value
+        GlobalState().shared.configurable_changes = {key: value}
+
+
+@dataclass(slots=True)
 class OverlayState(metaclass=Singleton):
     """Dataclass to store shared configuration for OpenGL extras overlays"""
     enabled: dict[str, bool] = field(default_factory=dict)

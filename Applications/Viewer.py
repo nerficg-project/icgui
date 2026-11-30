@@ -11,7 +11,7 @@ from ICGui.Controls import InputHandler
 from ICGui.ModelViewer import ModelViewer
 from ICGui.State import LaunchConfig, SharedState, Directories
 from ICGui.State.Volatile import GlobalState, CameraState, ResolutionScaleState, TimeState, \
-    ViewerOutputState, ColorMapState, OverlayState
+    ViewerOutputState, ColorMapState, OverlayState, RendererSettingsState
 from ICGui.util.Enums import CallbackType
 
 import Framework
@@ -294,6 +294,7 @@ class Viewer:  # pylint: disable = too-few-public-methods
                 # Communicate with the renderer process
                 self._send_frame_request(dt)
                 self._receive_frame()
+                RendererSettingsState().update()
 
                 # Update in-memory references to the current GUI state
                 self._render()
