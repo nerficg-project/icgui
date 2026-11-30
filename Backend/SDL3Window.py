@@ -35,12 +35,12 @@ class SDL3Window:
 
     """Interface for interacting with the SDL3 ImGui Backend."""
     def __init__(self, window_name: str, initial_window_dimensions: tuple[int, int], *,
-                 clear: bool = False, vsync: bool = True):
+                 clear_color: tuple[float, float, float] | None = None, vsync: bool = True):
         """Creates an SDL3 window instance, which can be used as a context manager to render content to a window
         Args:
             window_name: Name of the window
             initial_window_dimensions: Initial window dimensions
-            clear: Should the background be cleared each frame?
+            clear_color: RGB color the background is cleared to each frame, None disables clearing
             vsync: Whether VSync should be requested. If VSync is not available, a warning is shown.
         """
         self.callbacks: dict[CallbackType, list[Callable]] = {}
@@ -51,7 +51,7 @@ class SDL3Window:
         self.window_dimensions: tuple[ctypes.c_int, ctypes.c_int] = ctypes.c_int(initial_window_dimensions[0]), \
             ctypes.c_int(initial_window_dimensions[1])
         self._title: str = window_name
-        self._clear: bool = clear
+        self._clear_color: tuple[float, float, float] | None = clear_color
         self._gl_context: Any = None
         self._impl: SDL3Renderer | None = None
 
@@ -136,8 +136,8 @@ class SDL3Window:
         else:
             imgui.get_io().config_flags &= ~imgui.ConfigFlags_.no_mouse
 
-        if self._clear:
-            gl.glClearColor(1.0, 1.0, 1.0, 1)
+        if self._clear_color is not None:
+            gl.glClearColor(*self._clear_color, 1)
             gl.glClear(gl.GL_COLOR_BUFFER_BIT)
 
         return running

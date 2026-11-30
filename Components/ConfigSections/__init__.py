@@ -13,6 +13,8 @@ from .PerformanceSection import PerformanceSection
 from .PoseSection import PoseSection
 from .ResolutionSection import ResolutionSection
 from .ScreenshotSection import ScreenshotSection
+from .TilingSection import TilingSection
 from .DebugInfoSection import DebugInfoSection
 from .TrajectoryRendererSection import TrajectoryRendererSection
+from .RendererSettingsSection import RendererSettingsSection
 from .FoveatedSection import FoveatedSection

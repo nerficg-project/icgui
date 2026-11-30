@@ -12,7 +12,7 @@ from ICGui.Components.ConfigSections import (Section,
     AdvancedSection, CameraSection, ControlsSection, DynamicSection,
     KeybindsSection, OutputSelectionSection, OverlaysSection,
     PerformanceSection, PoseSection, ResolutionSection, ScreenshotSection,
-    DebugInfoSection, FoveatedSection, TrajectoryRendererSection
+    DebugInfoSection, TilingSection, FoveatedSection, TrajectoryRendererSection
 )
 from ICGui.Components.LinkButton import link_button, link_text
 from ICGui.State.Volatile import GlobalState, TimeState
@@ -48,6 +48,7 @@ class ConfigWindow(Window):
         self.sections.append(FoveatedSection())
         self.sections.append(AdvancedSection())
 
+        self.sections.append(TilingSection())
         self.sections.append(ControlsSection())
         self.sections.append(KeybindsSection())
         self.sections.append(DebugInfoSection())

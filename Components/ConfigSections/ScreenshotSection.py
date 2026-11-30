@@ -8,7 +8,7 @@ from Cameras.Perspective import PerspectiveCamera
 from Datasets.utils import View
 from ICGui.Components.HelpIndicator import help_indicator
 from ICGui.Components.StyledToggle import styled_toggle
-from ICGui.State.Volatile import GlobalState, CameraState, ViewerOutputState, ColorMapState
+from ICGui.State.Volatile import GlobalState, CameraState
 from ICGui.util.Enums import Action
 from ICGui.util.Screenshots import get_screenshot_path
 from .Section import Section
@@ -59,7 +59,7 @@ class ScreenshotSection(Section):
         if override_resolution:
             # On first enabling, set override resolution to current window size
             if self._resolution_override is None:
-                self._resolution_override = GlobalState().window_size
+                self._resolution_override = GlobalState().viewer_size
 
             _, resolution = imgui.input_int2('Screenshot Resolution', list(self._resolution_override))  # type: ignore
             self._resolution_override = (max(1, resolution[0]), max(1, resolution[1]))  # Clamp to > 0
@@ -69,7 +69,7 @@ class ScreenshotSection(Section):
     def _take_screenshot(self):
         state = GlobalState()
         if self._include_overlays:
-            state.viewer.save_screenshot(get_screenshot_path('overlays'))  # type: ignore
+            state.viewer.model_viewer.save_screenshot(get_screenshot_path('overlays'))  # type: ignore
         else:
             # Request a clean render of the current frame to be saved
             camera_state = CameraState()
@@ -92,6 +92,6 @@ class ScreenshotSection(Section):
 
             state.shared.screenshot(  # type: ignore
                 screenshot_view,
-                ViewerOutputState().selected_output,
-                ColorMapState().dict,
+                GlobalState().viewer.output.selected_output,
+                GlobalState().viewer.color_map.dict,
             )

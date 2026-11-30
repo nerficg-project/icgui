@@ -27,14 +27,15 @@ class GlobalState(metaclass=Singleton):
     launch_config: LaunchConfig | None = None
     input_manager: 'InputHandler | None' = None
     backend_window: 'SDL3Window | None' = None  # Added to the state after initialization
-    viewer: 'ModelViewer | None' = None  # Added to the state after initialization
+    tiling: 'TilingManager | None' = None  # Added to the state after initialization
+    viewer: 'ViewerPanel | None' = None  # Active (last focused) viewer, edited by the config window
 
     model_framerate: float = np.nan
     model_framerate_std: float = np.nan
     model_frametime: str = 'NaN ms'
     model_frametime_std: str = 'NaN ms'
     render_to_window: bool = True
-    window_size: tuple[int, int] = (-1, -1)  # Set in __post_init__
+    viewer_size: tuple[int, int] = (-1, -1)  # Size of each viewer, i.e. the render resolution, set in __post_init__
 
     skip_animations: bool = False
 
@@ -43,12 +44,18 @@ class GlobalState(metaclass=Singleton):
             raise ValueError('NeRFConfig must be initialized with a SharedState instance.')
         if self.launch_config is None:
             raise ValueError('NeRFConfig must be initialized with a LaunchConfig instance.')
-        self.window_size = tuple(self.launch_config.initial_resolution)
+        self.viewer_size = tuple(self.launch_config.initial_resolution)
 
     def resize(self, width: int, height: int):
-        """Resizes the window to the given width and height."""
-        self.window_size = width, height
+        """Resizes the viewers to the given width and height."""
+        self.viewer_size = width, height
         CameraState().resize(width, height)
+
+    @property
+    def viewer_hovered(self) -> bool:
+        """Whether the mouse is over a viewer, i.e. the camera controls receive mouse inputs. Reflects the last
+        rendered frame, as inputs are handled before the viewers are rendered."""
+        return any(viewer.is_hovered for viewer in self.tiling.visible_viewers)
 
 
 @dataclass(slots=True)
@@ -61,7 +68,7 @@ class CameraState(metaclass=Singleton):
     dataset_poses: dict[str, list[View]] | None = None
     dataset_split: str | None = field(default_factory=lambda: SharedState().splits[0] if len(SharedState().splits) > 0 else None)
     bbox_size: float = 1.0
-    window_size: tuple[int, ...] = field(init=False, default_factory=lambda: (-1, -1))  # Added after initialization
+    viewer_size: tuple[int, ...] = field(init=False, default_factory=lambda: (-1, -1))  # Added after initialization
 
     # GUI toggles
     focal_degrees: bool = field(init=False, default=False)
@@ -84,8 +91,8 @@ class CameraState(metaclass=Singleton):
         if self.dataset_poses is None:
             raise ValueError('CameraConfig must be initialized with dataset poses.')
 
-        if self.window_size == (-1, -1):
-            self.window_size = tuple(GlobalState().window_size)
+        if self.viewer_size == (-1, -1):
+            self.viewer_size = tuple(GlobalState().viewer_size)
         self.reset()
 
     def reset(self):
@@ -101,16 +108,16 @@ class CameraState(metaclass=Singleton):
         self.current_camera = current_camera
 
     def rescale(self):
-        """Updates the camera based on the current window size and resolution factor."""
+        """Updates the camera based on the current viewer size and resolution factor."""
         resolution_factor = ResolutionScaleState().factor
 
-        # Rescale width / height based on the current resolution factor and window size
-        width = self.current_camera.width = int(self.window_size[0] * resolution_factor)
-        height = self.current_camera.height = int(self.window_size[1] * resolution_factor)
+        # Rescale width / height based on the current resolution factor and viewer size
+        width = self.current_camera.width = int(self.viewer_size[0] * resolution_factor)
+        height = self.current_camera.height = int(self.viewer_size[1] * resolution_factor)
 
         # Resolution factors, rounded to the nearest pixel
-        resolution_factor_x = width / GlobalState().window_size[0]
-        resolution_factor_y = height / GlobalState().window_size[1]
+        resolution_factor_x = width / GlobalState().viewer_size[0]
+        resolution_factor_y = height / GlobalState().viewer_size[1]
 
         # Scaling factors relative to the unscaled camera
         factor_x = width / self.unscaled_camera.width
@@ -134,7 +141,7 @@ class CameraState(metaclass=Singleton):
 
     def resize(self, width: int, height: int):
         """Resizes the camera to the given width and height."""
-        self.window_size = width, height
+        self.viewer_size = width, height
         self.rescale()
 
     def set_camera(self, camera: BaseCamera):
@@ -209,7 +216,7 @@ class CameraState(metaclass=Singleton):
                 cam.focal_x = value / self.current_camera.width * self.unscaled_camera.width
             else:
                 # Resolution factors, rounded to the nearest pixel
-                resolution_factor = int(self.window_size[0] * ResolutionScaleState().factor) / GlobalState().window_size[0]
+                resolution_factor = int(self.viewer_size[0] * ResolutionScaleState().factor) / GlobalState().viewer_size[0]
                 cam.focal_x = value / resolution_factor
             self.rescale()
 
@@ -231,7 +238,7 @@ class CameraState(metaclass=Singleton):
                 cam.focal_y = value / self.current_camera.height * self.unscaled_camera.height
             else:
                 # Resolution factors, rounded to the nearest pixel
-                resolution_factor = int(self.window_size[1] * ResolutionScaleState().factor) / GlobalState().window_size[1]
+                resolution_factor = int(self.viewer_size[1] * ResolutionScaleState().factor) / GlobalState().viewer_size[1]
                 cam.focal_y = value / resolution_factor
             self.rescale()
 
@@ -317,22 +324,27 @@ class CameraState(metaclass=Singleton):
         """Returns the texture size of the current camera."""
         if ResolutionScaleState().adaptive:
             # Always render to full-res texture to avoid flickering
-            return self.window_size[0], self.window_size[1]
+            return self.viewer_size[0], self.viewer_size[1]
         return self.current_view.camera.width, self.current_view.camera.height
 
 
 @dataclass(slots=True)
-class ViewerOutputState(metaclass=Singleton):
-    """Dataclass to store shared configuration for the viewer output"""
+class ViewerOutputState:
+    """Dataclass to store the output selection of a viewer"""
+    default_idx: int = 0  # Selected once the output choices are known, if available
     selected_idx: int = 0
-    output_choices: list[str] = field(default_factory=lambda: ['rgb'])
+    output_choices: list[str] = field(default_factory=list)
 
     _IGNORED_KEYS: ClassVar[list[str]] = ['total_samples', 'fps', 'fps_std', 'type']
 
     def update_output_choices(self, frame: dict[str, torch.Tensor]):
         """Updates the choices for the model output, e.g. ['rgb', 'depth']."""
         current_output = self.selected_output
+        initial = not self.output_choices
         self.output_choices = list(map(lambda x: x[0], filter(self.is_key_valid, frame.items())))
+        if initial:
+            self.selected_idx = self.default_idx if self.default_idx < len(self.output_choices) else 0
+            return
         try:
             self.selected_output = current_output
         except ValueError:
@@ -369,8 +381,8 @@ class ViewerOutputState(metaclass=Singleton):
 
 
 @dataclass(slots=True)
-class ColorMapState(metaclass=Singleton):
-    """Dataclass to store shared configuration for the color map"""
+class ColorMapState:
+    """Dataclass to store the color map configuration of a viewer"""
     COLORMAP_CHOICES: ClassVar[list[str]] = ['Grayscale'] + [
         member[0]
         for member in inspect.getmembers(ColorMap, predicate=inspect.isfunction)
@@ -391,21 +403,18 @@ class ColorMapState(metaclass=Singleton):
 
     def update(self, current_output: torch.Tensor):
         # When an output is rendered that has 1 channel, show the color map settings
-        if (len(current_output.shape) > 2 and current_output.shape[-1] == 1) or len(current_output.shape) == 2:
-            self.show_settings = True
-        else:
-            self.show_settings = False
+        self.show_settings = len(current_output.shape) == 2 or current_output.shape[-1] == 1
 
-        if self.custom_min_max and not self.reset_bounds_on_next_update:
+        # Bounds are only needed for the n-th percentile or to initialize custom bounds, computing them syncs the GPU
+        use_percentile = self.nth_percentile < 100.0 - 1e-4 and not self.custom_min_max
+        if not self.show_settings or not (use_percentile or self.reset_bounds_on_next_update):
             return
 
         # TODO: Implement temporal smoothing
         if self.nth_percentile < 100.0 - 1e-4:
-            self.min_max = (current_output.min().item(),
-                            current_output.quantile(self.nth_percentile / 100.0).item())
+            self.min_max = tuple(torch.stack((current_output.min(), current_output.quantile(self.nth_percentile / 100.0))).tolist())
         else:
-            self.min_max = (current_output.min().item(),
-                            current_output.max().item())
+            self.min_max = tuple(torch.stack(torch.aminmax(current_output)).tolist())
         self.min_max_change_speed = (self.min_max[1] - self.min_max[0]) * 0.0025
         self.reset_bounds_on_next_update = False
 
@@ -488,7 +497,8 @@ class ResolutionScaleState(metaclass=Singleton):
         if idx >= len(self.MAGNIFICATION_FILTERS) or idx < 0:
             raise ValueError(f'Invalid magnification filter index {idx}')
         self._magnification_filter = idx
-        GlobalState().viewer.set_output_texture_filtering(magnify=self.MAGNIFICATION_FILTERS[idx])
+        for viewer in GlobalState().tiling.viewers:
+            viewer.model_viewer.set_output_texture_filtering(magnify=self.MAGNIFICATION_FILTERS[idx])
 
     @property
     def minification_filter(self) -> int:
@@ -501,7 +511,8 @@ class ResolutionScaleState(metaclass=Singleton):
         if idx >= len(self.MINIFICATION_FILTERS) or idx < 0:
             raise ValueError(f'Invalid minification filter index {idx}')
         self._minification_filter = idx
-        GlobalState().viewer.set_output_texture_filtering(minify=self.MINIFICATION_FILTERS[idx])
+        for viewer in GlobalState().tiling.viewers:
+            viewer.model_viewer.set_output_texture_filtering(minify=self.MINIFICATION_FILTERS[idx])
 
 
 @dataclass(slots=True)
@@ -598,7 +609,6 @@ class RendererSettingsState(metaclass=Singleton):
 
 @dataclass(slots=True)
 class OverlayState(metaclass=Singleton):
-    """Dataclass to store shared configuration for OpenGL extras overlays"""
-    enabled: dict[str, bool] = field(default_factory=dict)
+    """Dataclass to store shared configuration for OpenGL extras overlays, which are enabled per viewer"""
     available_overlays: list['BaseOverlay'] = field(default_factory=list)
     additional_overlay_data: dict[str, dict] = field(default_factory=dict)

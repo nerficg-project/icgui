@@ -8,11 +8,11 @@ from torch import multiprocessing
 from ICGui.Backend import SDL3Window, FontManager
 from ICGui.Components.Windows import WindowManager, ConfigWindow, ModalWindow
 from ICGui.Controls import InputHandler
-from ICGui.ModelViewer import ModelViewer
+from ICGui.ModelViewer import TilingManager
+from ICGui.ModelViewer.Overlays import UnitCube, CameraFrustums, TrajectoryFrustums
 from ICGui.State import LaunchConfig, SharedState, Directories
-from ICGui.State.Volatile import GlobalState, CameraState, ResolutionScaleState, TimeState, \
-    ViewerOutputState, ColorMapState, OverlayState, RendererSettingsState
-from ICGui.util.Enums import CallbackType
+from ICGui.State.Volatile import GlobalState, CameraState, ResolutionScaleState, TimeState, OverlayState, \
+    RendererSettingsState
 
 import Framework
 from Cameras.Base import BaseCamera
@@ -65,20 +65,16 @@ class Viewer:  # pylint: disable = too-few-public-methods
         # Set up window
         self._backend_window: SDL3Window = SDL3Window(
             window_name='NerfICG',
-            initial_window_dimensions=GlobalState().window_size,
+            initial_window_dimensions=self.launch_config.initial_resolution,
+            clear_color=(0.0, 0.0, 0.0),
             vsync=self.launch_config.vsync
         )
-        self._backend_window.register_callback(CallbackType.RESIZE, self.resize)
         GlobalState().backend_window = self._backend_window
 
-        # Set up viewer and input handler components
-        # TODO: Allow the ModelViewer to be replaced with a ViewerWindow
-        self._viewer: ModelViewer = ModelViewer(self._backend_window)
+        # Set up input handler component, the viewers are created once the OpenGL context exists
         self._input_handler = InputHandler(self._backend_window, CameraState().current_view.c2w_numpy,
                                            camera_travel_speed=0.05 * CameraState().bbox_size)
-        GlobalState().viewer = self._viewer
         GlobalState().input_manager = self._input_handler
-        OverlayState().available_overlays = self._viewer.overlays
 
         # Set up GUI components
         self._setup_imgui()
@@ -86,12 +82,16 @@ class Viewer:  # pylint: disable = too-few-public-methods
     def _setup_imgui(self):
         """Sets up the ImGui context and initializes the GUI components"""
         imgui.create_context()
-        imgui.get_io().display_size = GlobalState().window_size  # type: ignore
         imgui.get_io().set_ini_filename(str(Directories.USER_CONFIG_DIR / 'imgui.ini'))
         self.fonts = FontManager.set_font(self.launch_config.font.name, self.launch_config.font.size)
 
         self.window_manager: WindowManager = WindowManager()
-        self.window_manager.add_window(ConfigWindow)
+        # Position and size of the config window are fixed by the tiling manager
+        self._config_window = self.window_manager.add_window(
+            ConfigWindow,
+            flags=imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_resize | imgui.WindowFlags_.no_collapse,
+            persist_position=False,
+        )
 
     def _send_frame_request(self, dt: float):
         """Sends the current GUI state to the renderer process to request a new frame"""
@@ -100,12 +100,19 @@ class Viewer:  # pylint: disable = too-few-public-methods
         self._shared_state.view = CameraState().current_view
         self._shared_state.render_gt(CameraState().gt_idx, CameraState().dataset_split)
 
-    def _initialize_scaling(self):
-        """Sets up UI scaling based on display scale factor.
-        Must be called after the backend window is initialized.
+    def _initialize_window(self):
+        """Creates the overlays and viewers, and sets up window DPI scaling.
+        Needs an active OpenGL context: Must be called after the backend window is initialized.
         """
         scale = self._backend_window.get_scale()
         imgui.get_style().scale_all_sizes(scale)
+
+        OverlayState().available_overlays = [
+            UnitCube(),
+            CameraFrustums(initial_scale=0.075 * CameraState().bbox_size),
+            TrajectoryFrustums(initial_scale=0.075 * CameraState().bbox_size),
+        ]
+        GlobalState().tiling = TilingManager(self._config_window)
 
     def _receive_frame(self):
         """Grabs a new frame from the render process if available and displays it"""
@@ -114,16 +121,8 @@ class Viewer:  # pylint: disable = too-few-public-methods
         if frame is None:
             return
 
-        ViewerOutputState().update_output_choices(frame)
-        if ViewerOutputState().selected_output in frame:
-            ColorMapState().update(frame[ViewerOutputState().selected_output])
-
-            if frame['type'] == 'render':
-                self._viewer.draw(frame, ViewerOutputState().selected_output,
-                                  interpolate=ResolutionScaleState().adaptive)
-            else:
-                # Don't use resolution scaling for GT frames
-                self._viewer.draw(frame, ViewerOutputState().selected_output)
+        for viewer in GlobalState().tiling.visible_viewers:
+            viewer.draw(frame)
 
         GlobalState().model_framerate = frame['fps']
         GlobalState().model_framerate_std = frame['fps_std']
@@ -133,6 +132,7 @@ class Viewer:  # pylint: disable = too-few-public-methods
 
     def _render(self):
         """Renders the ImGui components"""
+        GlobalState().tiling.render()
         self.window_manager.render()
 
         imgui.render()
@@ -267,17 +267,11 @@ class Viewer:  # pylint: disable = too-few-public-methods
 
         return retval
 
-    def resize(self, width, height):
-        """Resizes the backend window and updates the GUI context."""
-        GlobalState().resize(width, height)
-        self._viewer.resize((width, height))
-
     @Framework.handle_keyboard_interrupt()
     def run(self):
         """Runs the GUI loop as long as the backend reports that the window is open."""
         with self._backend_window as backend:
-            self._initialize_scaling()
-            self._viewer.initialize()
+            self._initialize_window()
             running = True
             while running:
                 dt = imgui.get_io().delta_time
@@ -299,12 +293,9 @@ class Viewer:  # pylint: disable = too-few-public-methods
                 # Update in-memory references to the current GUI state
                 self._render()
 
-                # Render the frame
-                self._viewer.render()
-                if not GlobalState().launch_config.synchronize_extras:
-                    self._viewer.render_extras(OverlayState().enabled, CameraState().current_view)
-                else:
-                    self._viewer.render_extras(OverlayState().enabled)
+                # Render the viewer textures
+                for viewer in GlobalState().tiling.visible_viewers:
+                    viewer.render_framebuffer()
 
                 # Finish the frame and show it on screen
                 backend.finalize_frame()

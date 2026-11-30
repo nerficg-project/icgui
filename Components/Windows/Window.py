@@ -22,6 +22,7 @@ class Window:
     closable: bool = True
     force_center: bool = False
     force_focus: bool = False
+    force_position: tuple[int, int] | None = None
     force_size: tuple[int, int] | None = None
     persist_open: bool = True
     persist_position: bool = True
@@ -55,6 +56,8 @@ class Window:
         # Handle special window attributes
         if self.force_focus:
             imgui.set_next_window_focus()
+        if self.force_position is not None:
+            imgui.set_next_window_pos(self.force_position)
         if self.force_size is not None:
             imgui.set_next_window_size(self.force_size)
         if self.force_center:

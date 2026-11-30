@@ -11,7 +11,7 @@ from ICGui.Components.HelpIndicator import help_indicator
 from ICGui.Components.EpsilonRangeInput import epsilon_range_input
 from ICGui.Components.StyledToggle import styled_toggle
 from ICGui.util.ColorChannels import apply_color_map
-from ICGui.State.Volatile import ViewerOutputState, ColorMapState
+from ICGui.State.Volatile import ColorMapState, GlobalState
 from .Section import Section
 
 
@@ -29,23 +29,24 @@ class OutputSelectionSection(Section):
     def _render(self):
         self._render_output_selection()
 
-        if ColorMapState().show_settings:
+        if GlobalState().viewer.color_map.show_settings:
             imgui.separator_text(f'{fa.ICON_FA_PALETTE} Color Map Configuration')
             self._render_color_map_selection()
             self._render_color_map_configuration()
 
     @staticmethod
     def _render_output_selection():
-        output = ViewerOutputState()
+        output = GlobalState().viewer.output
         _, output.selected_idx = imgui.combo(
             'Model Output', output.selected_idx,
             output.output_choices,
         )
         if output.selected_idx >= len(output.output_choices):
             output.selected_idx = 0
+        help_indicator('The output shown in the active (last clicked) viewer.')
 
     def _render_color_map_selection(self):
-        cmap = ColorMapState()
+        cmap = GlobalState().viewer.color_map
         if self._color_map_previews is None:
             # Draw the color map preview texture once
             self._generate_color_map_preview()
@@ -90,7 +91,7 @@ class OutputSelectionSection(Section):
 
     @staticmethod
     def _render_color_map_configuration():
-        cmap = ColorMapState()
+        cmap = GlobalState().viewer.color_map
 
         # nth-percentile for automatic min/max calculation
         _, cmap.nth_percentile = imgui.slider_float(

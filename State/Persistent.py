@@ -10,6 +10,7 @@ import yaml
 from Logging import Logger
 from ICGui.util.Singleton import Singleton
 from ICGui.util.Dataclasses import apply_overrides
+from ICGui.util.Enums import TilingLayout, SettingsPosition
 from .utils import Directories
 
 
@@ -23,6 +24,11 @@ class PersistentState(metaclass=Singleton):
     window_open: dict[str, bool] = field(default_factory=lambda: {})
     section_expanded: dict[str, bool] = field(default_factory=lambda: {})
     section_hidden: dict[str, bool] = field(default_factory=lambda: {})
+
+    # Viewer tiling
+    tiling_layout: str = TilingLayout.SINGLE.name
+    settings_position: str = SettingsPosition.LEFT.name
+    settings_width: int = 500
 
     def __post_init__(self):
         """Initializes the persistent state."""

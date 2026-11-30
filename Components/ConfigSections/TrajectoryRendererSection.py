@@ -26,7 +26,7 @@ from ICGui.Components.Tooltip import tooltip
 from ICGui.Controls import InputHandler
 from ICGui.Controls.Camera import FlyingControls
 from ICGui.Controls.Camera.utils import Animation
-from ICGui.State.Volatile import CameraState, ColorMapState, GlobalState, OverlayState, TimeState, ViewerOutputState
+from ICGui.State.Volatile import CameraState, GlobalState, OverlayState, TimeState
 from ICGui.util.Cameras import CAMERA_TYPES, DISTORTION_TYPES, camera_from_dict, camera_to_dict, get_camera_idx, \
     get_distortion_idx, interpolate_cameras, rescale_camera
 from .CameraSection import CameraSection
@@ -445,7 +445,7 @@ class TrajectoryRendererSection(Section):
         if len(self._keyframes) > 0:
             first_camera = self._keyframes[0].camera
             return (first_camera.width, first_camera.height)
-        return GlobalState().window_size
+        return GlobalState().viewer_size
 
     def _render(self):
         is_disabled = False
@@ -577,8 +577,8 @@ class TrajectoryRendererSection(Section):
             self._waiting_for_frames = len(frames)
             GlobalState().shared.render_trajectory(
                 frames,
-                ViewerOutputState().selected_output,
-                ColorMapState().dict,
+                GlobalState().viewer.output.selected_output,
+                GlobalState().viewer.color_map.dict,
             )
         tooltip('Exports this animation as a set of frames to the output directory. This may take a while.')
 
@@ -1175,8 +1175,8 @@ class TrajectoryRendererSection(Section):
 
             state.shared.screenshot(  # type: ignore
                 screenshot_view,
-                ViewerOutputState().selected_output,
-                ColorMapState().dict,
+                GlobalState().viewer.output.selected_output,
+                GlobalState().viewer.color_map.dict,
             )
         tooltip("Take a preview screenshot from this keyframe's view")
 

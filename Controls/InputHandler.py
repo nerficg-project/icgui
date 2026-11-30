@@ -10,7 +10,7 @@ import numpy as np
 from imgui_bundle import imgui
 
 from ICGui.Backend import SDL3Window
-from ICGui.State.Volatile import CameraState, ResolutionScaleState
+from ICGui.State.Volatile import CameraState, GlobalState, ResolutionScaleState
 from ICGui.util.Enums import Action, Modifier
 
 from .Camera import BaseControls, OrbitalControls, WalkingControls, FlyingControls
@@ -216,7 +216,7 @@ class InputHandler:
 
         # Double click for mouse capture (as rotation)
         if (self.control_scheme.supports_capture and imgui.is_mouse_double_clicked(0) and
-                (not imgui.get_io().want_capture_mouse or self.backend_window.mouse_captured)):
+                (GlobalState().viewer_hovered or self.backend_window.mouse_captured)):
             self._mouse_captured = not self._mouse_captured
             self._is_mouse_rotating = self._mouse_captured
             self._is_mouse_panning = False
@@ -239,7 +239,7 @@ class InputHandler:
                 self.backend_window.set_mouse_capture(False)
                 self._is_mouse_rotating = False
                 self.control_scheme.stop_rotation()
-        if imgui.is_mouse_clicked(imgui.MouseButton_.left) and not imgui.get_io().want_capture_mouse:
+        if imgui.is_mouse_clicked(imgui.MouseButton_.left) and GlobalState().viewer_hovered:
             if not self._mouse_captured and not self._is_mouse_panning:
                 self.backend_window.set_mouse_capture(True)
                 self._is_mouse_rotating = True
@@ -257,7 +257,7 @@ class InputHandler:
                 self._is_mouse_panning = False
                 self.control_scheme.stop_panning()
             self.control_scheme.stop_animation()
-        if imgui.is_mouse_clicked(imgui.MouseButton_.right) and not imgui.get_io().want_capture_mouse:
+        if imgui.is_mouse_clicked(imgui.MouseButton_.right) and GlobalState().viewer_hovered:
             if not self._mouse_captured and not self._is_mouse_rotating and self.control_scheme.supports_panning:
                 self.backend_window.set_mouse_capture(True)
                 self._is_mouse_panning = True
@@ -269,7 +269,7 @@ class InputHandler:
             self.control_scheme.stop_animation()
 
         # Handle mouse wheel zoom
-        if imgui.get_io().mouse_wheel != 0 and not imgui.get_io().want_capture_mouse:
+        if imgui.get_io().mouse_wheel != 0 and GlobalState().viewer_hovered:
             self.control_scheme.zoom(imgui.get_io().mouse_wheel)
             self.control_scheme.stop_animation()
 

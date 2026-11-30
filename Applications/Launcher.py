@@ -26,7 +26,7 @@ class Launcher:
 
         # Initialize Window
         self.window_size: tuple[int, int] = (1280, 720)
-        self.backend: SDL3Window = SDL3Window('NerfICG Launcher', self.window_size, clear=True, vsync=True)
+        self.backend: SDL3Window = SDL3Window('NerfICG Launcher', self.window_size, clear_color=(1.0, 1.0, 1.0), vsync=True)
         self.backend.register_callback(CallbackType.RESIZE, self._update_size)
 
         # Set up ImGUI
@@ -40,7 +40,6 @@ class Launcher:
     def setup_imgui(self):
         """Sets up the ImGui context"""
         self._ctx = imgui.create_context()
-        imgui.get_io().display_size = self.window_size
         imgui.get_io().set_ini_filename(None)
 
     def _initialize_scaling(self):

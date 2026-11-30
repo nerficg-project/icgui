@@ -29,15 +29,15 @@ class ResolutionSection(Section):
 
     @staticmethod
     def _render_resolution():
-        _, value = imgui.input_int2('Resolution', list(GlobalState().window_size))
+        _, value = imgui.input_int2('Resolution', list(GlobalState().viewer_size))
         if imgui.is_item_deactivated_after_edit():
             min_res = (64, 36)  # Minimum resolution
             resolution = (
                 max(min_res[0], value[0]),
                 max(min_res[1], value[1])
             )
-            GlobalState().backend_window.resize_window(*resolution)
-        help_indicator('Allows changing the window resolution to precise values. '
+            GlobalState().tiling.resize_viewers(*resolution)
+        help_indicator('Allows changing the viewer resolution to precise values by resizing the window. '
                        'Note that this may not work on all platforms.')
 
     @staticmethod
