@@ -3,6 +3,7 @@
 from __future__ import annotations  # Type hinting of multiprocessing Queues and Values fails without this in Python < 3.14
 
 import queue
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -15,6 +16,7 @@ from Datasets.utils import View
 
 
 _FRAME_QUEUE_SIZE = 3
+_MAX_PENDING_FRAMES = 3
 _CAMERA_QUEUE_SIZE = 2
 _SCREENSHOT_QUEUE_SIZE = 8
 _TRAJECTORY_REQUEST_QUEUE_SIZE = 1
@@ -60,6 +62,11 @@ class SharedState:
     _terminate_training: mp.Value[bool] = field(default_factory=lambda: mp.get_context('spawn').Value('b', False))
     _renderer_exited: mp.Value[bool] = field(default_factory=lambda: mp.get_context('spawn').Value('b', False))
 
+    # Frames received by the GUI process, dropping the reference early causes the GUI to stall until the data is copied to the texture
+    _received_frame: dict[str, View | torch.Tensor | float | str] | None = None
+    _pending_frames: deque[tuple[torch.cuda.Event, dict[str, View | torch.Tensor | float | str]]] = \
+        field(default_factory=deque)
+
     def __post_init__(self):
         if self.start_as_training:
             self.is_training = True
@@ -69,13 +76,25 @@ class SharedState:
     @property
     def frame(self) -> dict[str, View | torch.Tensor | float | str] | None:
         """Receives a frame from the renderer process or None if no new frame has been sent."""
+        # Prevent releasing the tensor before it is done copying inside the GUI, which would stall on a busy GPU
+        if self._received_frame is not None:
+            event = torch.cuda.Event()
+            event.record()
+            self._pending_frames.append((event, self._received_frame))
+            self._received_frame = None
+        while self._pending_frames and self._pending_frames[0][0].query():
+            self._pending_frames.popleft()
+        # If something goes wrong and frames pile up, attempt to release them even if the event hasn't fired
+        if self._pending_frames and len(self._pending_frames) > _MAX_PENDING_FRAMES:
+            self._pending_frames.popleft()
+
         try:
-            return self._frame_queue.get_nowait()
+            self._received_frame = self._frame_queue.get_nowait()
         except queue.Empty:
-            return None
+            pass
         except FileNotFoundError:
             Framework.Logger.log_info('Frame Queue does not exist anymore.')
-            return None
+        return self._received_frame
 
     @frame.setter
     def frame(self, value: dict[str, View | torch.Tensor | float | str]):
