@@ -6,7 +6,10 @@ uniform float lineWidth;
 uniform mat4 viewMatrix;
 uniform mat4 projectionMatrix;
 
+in vec4 vertexColor[];
+
 layout(location=0) out float depth;
+layout(location=1) out vec4 color;
 
 
 const int p_choice[14] = int[](0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1);
@@ -31,6 +34,7 @@ void main() {
         gl_Position = projectionMatrix * view_position;
 
         depth = -view_position.z;
+        color = vertexColor[p_choice[i]];
 
         EmitVertex();
     }

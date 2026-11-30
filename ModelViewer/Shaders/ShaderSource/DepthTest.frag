@@ -1,13 +1,13 @@
 #version 420
 
 layout(location=0) in float depth;
+layout(location=1) in vec4 color;
 
 out vec4 fragColor;
 
 uniform float near;
 uniform float far;
 uniform vec2 viewportSize;
-uniform vec4 color;
 
 layout(binding=0) uniform sampler2D depthSampler;
 layout(binding=1) uniform sampler2D alphaSampler;

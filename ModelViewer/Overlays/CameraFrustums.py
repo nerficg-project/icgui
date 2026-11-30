@@ -23,6 +23,8 @@ from Logging import Logger
 
 class CameraFrustums(BaseOverlay):
     """OpenGL component that renders camera frustums into the scene."""
+    _FRUSTUM_EDGES = np.array([0, 1, 0, 2, 0, 3, 0, 4, 1, 2, 2, 4, 4, 3, 3, 1])  # Center to corners + between corners
+
     def __init__(self, initial_scale: float = 0.1):
         super().__init__()
         self._point_shader_program: ShaderProgram = get_point_shader()
@@ -32,8 +34,11 @@ class CameraFrustums(BaseOverlay):
 
         self._num_poses: dict[str, int] = {}
         self._point_vertices_vbos: dict[str, VBO] = {}
+        self._point_index_vbos: dict[str, VBO] = {}
         self._line_vertices_vbos: dict[str, VBO] = {}
-        self._line_index_maps: dict[str, dict[int, np.ndarray]] = {}
+        self._line_index_vbos: dict[str, VBO] = {}
+        self._line_pose_indices: dict[str, np.ndarray] = {}  # Pose of each frustum, unsupported cameras are skipped
+        self._pose_colors: dict[str, np.ndarray] = {}  # Colors currently stored in the vertex buffers
 
         # gl uniform functions don't accept their arguments as kwargs, so specify additional ones (e.g. transpose) in order
         self._uniform_locations: dict[str, dict[str, tuple[int, str, tuple]]] = {
@@ -44,7 +49,6 @@ class CameraFrustums(BaseOverlay):
                 'viewportSize': (gl.glGetUniformLocation(self._point_shader_program, 'viewportSize'), 'vec2', tuple()),
                 'near': (gl.glGetUniformLocation(self._point_shader_program, 'near'), 'float', tuple()),
                 'far': (gl.glGetUniformLocation(self._point_shader_program, 'far'), 'float', tuple()),
-                'color': (gl.glGetUniformLocation(self._point_shader_program, 'color'), 'vec4', tuple()),
             },
             'line': {
                 'view': (gl.glGetUniformLocation(self._line_shader_program, 'viewMatrix'), 'mat4', (True, )),  # transpose=True
@@ -55,7 +59,6 @@ class CameraFrustums(BaseOverlay):
                 'focalAspectScale': (gl.glGetUniformLocation(self._line_shader_program, 'focalAspectScale'), 'vec2', tuple()),
                 'near': (gl.glGetUniformLocation(self._line_shader_program, 'near'), 'float', tuple()),
                 'far': (gl.glGetUniformLocation(self._line_shader_program, 'far'), 'float', tuple()),
-                'color': (gl.glGetUniformLocation(self._line_shader_program, 'color'), 'vec4', tuple()),
             }
         }
 
@@ -86,16 +89,17 @@ class CameraFrustums(BaseOverlay):
         positions = np.stack([pose.position_numpy for pose in camera_poses], axis=0)
         transformed = (positions @ model_transform.T).astype(np.float32)
 
-        # Each point consists of 6 vertices (to form a billboard quad)
-        vertices = np.repeat(transformed, repeats=6, axis=0)
-        vbo = VBO(vertices.flatten(), gl.GL_STATIC_DRAW)
+        # Each point consists of 6 vertices (to form a billboard quad), colors are filled in by _update_colors
+        vertices = np.zeros((6 * len(transformed), 3 + 4), dtype=np.float32)
+        vertices[:, :3] = np.repeat(transformed, repeats=6, axis=0)
+        vbo = VBO(vertices, gl.GL_STATIC_DRAW)
         return vbo
 
     @staticmethod
-    def _generate_camera_lines(split: str) -> tuple[VBO, dict[int, np.ndarray]]:
+    def _generate_camera_lines(split: str) -> tuple[VBO, np.ndarray]:
         camera_poses = CameraState().dataset_poses[split]
         line_vertices = []
-        line_indices: dict[int, np.ndarray] = {}
+        pose_indices = []
         warning_printed = False
 
         # Get model transform from input manager
@@ -114,36 +118,57 @@ class CameraFrustums(BaseOverlay):
                 continue
 
             c2w = (model_transform @ camera_pose.c2w_numpy @ model_transform.T).T.flatten()
+            color = np.zeros(4, dtype=np.float32)  # Filled in by _update_colors
             vertices = [
-                np.concatenate((np.array([ 0,  0,  0, 1], dtype=np.float32), c2w)),
-                np.concatenate((np.array([-x, -y, -1, 1], dtype=np.float32), c2w)),
-                np.concatenate((np.array([-x,  y, -1, 1], dtype=np.float32), c2w)),
-                np.concatenate((np.array([ x, -y, -1, 1], dtype=np.float32), c2w)),
-                np.concatenate((np.array([ x,  y, -1, 1], dtype=np.float32), c2w)),
+                np.concatenate((np.array([ 0,  0,  0, 1], dtype=np.float32), c2w, color)),
+                np.concatenate((np.array([-x, -y, -1, 1], dtype=np.float32), c2w, color)),
+                np.concatenate((np.array([-x,  y, -1, 1], dtype=np.float32), c2w, color)),
+                np.concatenate((np.array([ x, -y, -1, 1], dtype=np.float32), c2w, color)),
+                np.concatenate((np.array([ x,  y, -1, 1], dtype=np.float32), c2w, color)),
             ]
-            indices = [
-                [0, 1],
-                [0, 2],
-                [0, 3],
-                [0, 4],
-                [1, 2],
-                [2, 4],
-                [4, 3],
-                [3, 1],
-            ]
+            pose_indices.append(i)
+            line_vertices.extend(vertices)
 
-            line_indices[i] = np.array(indices, dtype=np.uint32).flatten() + i * len(vertices)
-            line_vertices.extend(np.array(vertices).flatten())
-
-        vertices = np.array(line_vertices, dtype=np.float32)
+        vertices = np.array(line_vertices, dtype=np.float32).reshape(-1, 4 + 16 + 4)
         vertex_vbo = VBO(vertices, gl.GL_STATIC_DRAW)
-        return vertex_vbo, line_indices
+        return vertex_vbo, np.array(pose_indices, dtype=np.int64)
 
     def _generate_camera_frustums(self, split: str):
         """Generates the vertices for the camera frustums."""
         self._num_poses[split] = len(CameraState().dataset_poses[split])
         self._point_vertices_vbos[split] = self._generate_camera_points(split)
-        self._line_vertices_vbos[split], self._line_index_maps[split] = self._generate_camera_lines(split)
+        self._line_vertices_vbos[split], self._line_pose_indices[split] = self._generate_camera_lines(split)
+
+    def _update_colors(self, split: str):
+        """Writes the current per-pose colors to the vertex buffers if they changed, and orders the draws so that
+        highlighted poses are on top, as cameras of different timesteps can share the same position."""
+        colors = np.tile(self._color, (self._num_poses[split], 1))
+        highlighted = np.zeros(self._num_poses[split], dtype=bool)
+        if self._highlight:
+            # Alpha blend color with highlight color
+            highlight_color = (
+                    self._highlight_color * self._highlight_color[3]
+                    + self._color * (1 - self._highlight_color[3])
+            )
+            highlight_color[3] = self._highlight_color[3] + self._color[3] * (1 - self._highlight_color[3])
+            highlighted[list(set(CameraState().closest_timestep_indices))] = True
+            colors[highlighted] = highlight_color
+
+        if split in self._pose_colors and np.array_equal(colors, self._pose_colors[split]):
+            return
+        self._pose_colors[split] = colors
+        point_vertices, line_vertices = self._point_vertices_vbos[split], self._line_vertices_vbos[split]
+        point_vertices.data[:, 3:7] = np.repeat(colors, repeats=6, axis=0)
+        point_vertices.set_array(point_vertices.data)
+        line_vertices.data[:, 20:24] = np.repeat(colors[self._line_pose_indices[split]], repeats=5, axis=0)
+        line_vertices.set_array(line_vertices.data)
+
+        point_order = np.argsort(highlighted, kind='stable')
+        line_order = np.argsort(highlighted[self._line_pose_indices[split]], kind='stable')
+        point_indices = (6 * point_order[:, None] + np.arange(6)).astype(np.uint32).flatten()
+        line_indices = (5 * line_order[:, None] + self._FRUSTUM_EDGES).astype(np.uint32).flatten()
+        self._point_index_vbos[split] = VBO(point_indices, target=gl.GL_ELEMENT_ARRAY_BUFFER)
+        self._line_index_vbos[split] = VBO(line_indices, target=gl.GL_ELEMENT_ARRAY_BUFFER)
 
     def render_options(self):
         """Renders imgui inputs for the options of the extra."""
@@ -187,25 +212,25 @@ class CameraFrustums(BaseOverlay):
                 if changed:
                     self._highlight_color = np.array(color, dtype=np.float32)
 
-    def _render_points(self, split: str, index_vbo: VBO, num_vertices: int, uniform_values: dict[str, Any], model_tex_locations: dict[str, int]):
+    def _render_points(self, split: str, uniform_values: dict[str, Any], model_tex_locations: dict[str, int]):
         with (
             bind_shader_program(self._point_shader_program),
             bind_textures(model_tex_locations['depth'], model_tex_locations['alpha']),
-            bind_vertex_buffer(self._point_vao_location, self._point_vertices_vbos[split], index_vbo),
-            bind_vertex_attributes(3, gl.GL_FLOAT, 12)
+            bind_vertex_buffer(self._point_vao_location, self._point_vertices_vbos[split], self._point_index_vbos[split]),
+            bind_vertex_attributes([3, 4], gl.GL_FLOAT, 28, [0, 12])
         ):
             fill_uniforms(self._uniform_locations['point'], uniform_values)
-            gl.glDrawElements(gl.GL_TRIANGLES, num_vertices, gl.GL_UNSIGNED_INT, None)
+            gl.glDrawElements(gl.GL_TRIANGLES, 6 * self._num_poses[split], gl.GL_UNSIGNED_INT, None)
 
-    def _render_lines(self, split: str, index_vbo: VBO, num_vertices: int, uniform_values: dict[str, Any], model_tex_locations: dict[str, int]):
+    def _render_lines(self, split: str, uniform_values: dict[str, Any], model_tex_locations: dict[str, int]):
         with (
             bind_shader_program(self._line_shader_program),
             bind_textures(model_tex_locations['depth'], model_tex_locations['alpha']),
-            bind_vertex_buffer(self._line_vao_location, self._line_vertices_vbos[split], index_vbo),
-            bind_vertex_attributes([4, 4, 4, 4, 4], gl.GL_FLOAT, 80, [0, 16, 32, 48, 64])
+            bind_vertex_buffer(self._line_vao_location, self._line_vertices_vbos[split], self._line_index_vbos[split]),
+            bind_vertex_attributes([4, 4, 4, 4, 4, 4], gl.GL_FLOAT, 96, [0, 16, 32, 48, 64, 80])
         ):
             fill_uniforms(self._uniform_locations['line'], uniform_values)
-            gl.glDrawElements(gl.GL_LINES, num_vertices, gl.GL_UNSIGNED_INT, None)
+            gl.glDrawElements(gl.GL_LINES, 8 * 2 * len(self._line_pose_indices[split]), gl.GL_UNSIGNED_INT, None)
 
     def render(self, view: View, extra_params: dict[str, Any]):
         """Renders the extra into the scene."""
@@ -225,19 +250,7 @@ class CameraFrustums(BaseOverlay):
         if split not in self._point_vertices_vbos:
             self._generate_camera_frustums(split)
 
-        all_indices = set(range(self._num_poses[split]))
-        if self._highlight:
-            highlighted_indices = set(CameraState().closest_timestep_indices)
-            non_highlighted_indices = all_indices - highlighted_indices
-        else:
-            highlighted_indices = set()
-            non_highlighted_indices = all_indices
-
-        # Create index buffer for points & lines
-        point_indices = np.array([[6*i, 6*i+1, 6*i+2, 6*i+3, 6*i+4, 6*i+5] for i in non_highlighted_indices], dtype=np.uint32).flatten()
-        line_indices = np.array([self._line_index_maps[split][idx] for idx in non_highlighted_indices], dtype=np.uint32).flatten()
-        point_index_vbo = VBO(point_indices, target=gl.GL_ELEMENT_ARRAY_BUFFER, usage=gl.GL_DYNAMIC_DRAW)
-        line_index_vbo = VBO(line_indices, target=gl.GL_ELEMENT_ARRAY_BUFFER, usage=gl.GL_DYNAMIC_DRAW)
+        self._update_colors(split)
 
         # Set uniforms
         uniform_values = {
@@ -251,29 +264,7 @@ class CameraFrustums(BaseOverlay):
             'lineWidth': self._line_width,
             'frustumScale': self._frustum_scale,
             'focalAspectScale': np.array([1.0, 1.0], dtype=np.float32),  # Scaling baked into vertices
-            'color': self._color,
         }
 
-        # Render non-highlighted frustums
-        self._render_points(split, point_index_vbo, len(point_indices), uniform_values, extra_params['modelTextureLocations'])
-        self._render_lines(split, line_index_vbo, len(line_indices), uniform_values, extra_params['modelTextureLocations'])
-
-        if not self._highlight or len(highlighted_indices) == 0:
-            return
-
-        # Create index buffer for highlighted points & lines
-        point_indices = np.array([[6*i, 6*i+1, 6*i+2, 6*i+3, 6*i+4, 6*i+5] for i in highlighted_indices], dtype=np.uint32).flatten()
-        line_indices = np.array([self._line_index_maps[split][idx] for idx in highlighted_indices], dtype=np.uint32).flatten()
-        point_index_vbo = VBO(point_indices, target=gl.GL_ELEMENT_ARRAY_BUFFER, usage=gl.GL_DYNAMIC_DRAW)
-        line_index_vbo = VBO(line_indices, target=gl.GL_ELEMENT_ARRAY_BUFFER, usage=gl.GL_DYNAMIC_DRAW)
-
-        # Alpha blend color with highlight color
-        uniform_values['color'] = (
-                self._highlight_color * self._highlight_color[3]
-                + self._color * (1 - self._highlight_color[3])
-        )
-        uniform_values['color'][3] = self._highlight_color[3] + self._color[3] * (1 - self._highlight_color[3])
-
-        # Render highlighted frustums
-        self._render_points(split, point_index_vbo, len(point_indices), uniform_values, extra_params['modelTextureLocations'])
-        self._render_lines(split, line_index_vbo, len(line_indices), uniform_values, extra_params['modelTextureLocations'])
+        self._render_points(split, uniform_values, extra_params['modelTextureLocations'])
+        self._render_lines(split, uniform_values, extra_params['modelTextureLocations'])

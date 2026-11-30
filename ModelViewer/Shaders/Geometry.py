@@ -3,8 +3,8 @@ from OpenGL import GL as gl
 from OpenGL.arrays import vbo
 
 
-def get_cube_wireframe():
-    """Returns the vertices for a wireframe unit cube."""
+def get_cube_wireframe(color: np.ndarray):
+    """Returns the interleaved (position, color) vertices and the indices for a wireframe unit cube."""
     vertices = 0.5 * np.array([
         [-1.0, -1.0, -1.0],  # 0
         [-1.0, -1.0,  1.0],  # 1
@@ -15,7 +15,7 @@ def get_cube_wireframe():
         [ 1.0,  1.0, -1.0],  # 6
         [ 1.0,  1.0,  1.0],  # 7
     ], dtype=np.float32)
-    vertex_positions = vbo.VBO(vertices)
+    vertex_positions = vbo.VBO(np.concatenate([vertices, np.tile(color, (len(vertices), 1))], axis=1))
 
     indices = np.array([
         [0, 1], [0, 2], [1, 3], [2, 3],  # bottom

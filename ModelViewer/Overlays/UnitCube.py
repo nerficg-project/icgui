@@ -25,10 +25,11 @@ class UnitCube(BaseOverlay):
         super().__init__()
         self._wireframe_shader_program: ShaderProgram = get_line_shader()
         self._cube_vao_location: int = gl.glGenVertexArrays(1)
+        self._color = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32)
 
         self._cube_vertices_vbo: VBO
         self._cube_indices_vbo: VBO
-        self._cube_vertices_vbo, self._cube_indices_vbo = get_cube_wireframe()
+        self._cube_vertices_vbo, self._cube_indices_vbo = get_cube_wireframe(self._color)
 
         # gl uniform functions don't accept their arguments as kwargs, so specify additional ones (e.g. transpose) in order
         self._uniform_locations: dict[str, tuple[int, str, tuple]] = {
@@ -38,11 +39,9 @@ class UnitCube(BaseOverlay):
             'near': (gl.glGetUniformLocation(self._wireframe_shader_program, 'near'), 'float', tuple()),
             'far': (gl.glGetUniformLocation(self._wireframe_shader_program, 'far'), 'float', tuple()),
             'lineWidth': (gl.glGetUniformLocation(self._wireframe_shader_program, 'lineWidth'), 'float', tuple()),
-            'color': (gl.glGetUniformLocation(self._wireframe_shader_program, 'color'), 'vec4', tuple()),
         }
 
         self._line_width = 0.005
-        self._color = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32)
 
     @property
     def name(self) -> str:
@@ -67,6 +66,8 @@ class UnitCube(BaseOverlay):
         changed, color = imgui.color_edit4(f'Color##{self.name}', self._color.tolist())
         if changed:
             self._color = np.array(color, dtype=np.float32)
+            self._cube_vertices_vbo.data[:, 3:7] = self._color
+            self._cube_vertices_vbo.set_array(self._cube_vertices_vbo.data)
 
     def render(self, view: View, extra_params: dict[str, Any]):
         """Renders the extra into the scene."""
@@ -87,14 +88,13 @@ class UnitCube(BaseOverlay):
             'near': camera.near_plane,
             'far': camera.far_plane,
             'lineWidth': self._line_width,
-            'color': self._color
         }
 
         with (
             bind_shader_program(self._wireframe_shader_program),
             bind_textures(model_tex_locations['depth'], model_tex_locations['alpha']),
             bind_vertex_buffer(self._cube_vao_location, self._cube_vertices_vbo, self._cube_indices_vbo),
-            bind_vertex_attributes(3, gl.GL_FLOAT, 0)
+            bind_vertex_attributes([3, 4], gl.GL_FLOAT, 28, [0, 12])
         ):
             fill_uniforms(self._uniform_locations, uniform_values)
             gl.glDrawElements(gl.GL_LINES, 24, gl.GL_UNSIGNED_INT, None)

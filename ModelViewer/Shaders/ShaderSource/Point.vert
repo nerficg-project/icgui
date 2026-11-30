@@ -1,9 +1,11 @@
 #version 450
 
-in vec3 vertex;
+layout(location=0) in vec3 vertex;
+layout(location=1) in vec4 vertexColor;
 
 out vec2 uv;
 out float depth;
+out vec4 color;
 
 uniform mat4 view;
 uniform mat4 projection;
@@ -38,4 +40,5 @@ void main() {
     gl_Position = projection * (gl_Position + vec4(pointSize * vertexPositions[vertexID], 0.0));
 
     uv = uvs[vertexID];
+    color = vertexColor;
 }

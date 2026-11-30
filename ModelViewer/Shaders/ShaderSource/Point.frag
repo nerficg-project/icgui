@@ -2,11 +2,11 @@
 
 in vec2 uv;
 in float depth;
+in vec4 color;
 
 uniform float near;
 uniform float far;
 uniform vec2 viewportSize;
-uniform vec4 color;
 
 layout(binding=0) uniform sampler2D depthSampler;
 layout(binding=1) uniform sampler2D alphaSampler;
