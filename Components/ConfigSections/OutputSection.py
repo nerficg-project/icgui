@@ -51,8 +51,8 @@ class OutputSelectionSection(Section):
             self._generate_color_map_preview()
 
         # Calculate texture grid size
-        grid_size_x = math.ceil(math.sqrt(len(ColorMapState().COLORMAP_CHOICES)))
-        grid_size_y = math.ceil(len(ColorMapState().COLORMAP_CHOICES) / grid_size_x)
+        grid_size_x = math.ceil(math.sqrt(len(ColorMapState.COLORMAP_CHOICES)))
+        grid_size_y = math.ceil(len(ColorMapState.COLORMAP_CHOICES) / grid_size_x)
         tile_size = math.floor(hello_imgui.em_size())
 
         # Calculate preview of current selected
@@ -129,17 +129,17 @@ class OutputSelectionSection(Section):
 
     def _generate_color_map_preview(self):
         # Draw texture grid containing all color map previews
-        grid_size_x = math.ceil(math.sqrt(len(ColorMapState().COLORMAP_CHOICES)))
-        grid_size_y = math.ceil(len(ColorMapState().COLORMAP_CHOICES) / grid_size_x)
+        grid_size_x = math.ceil(math.sqrt(len(ColorMapState.COLORMAP_CHOICES)))
+        grid_size_y = math.ceil(len(ColorMapState.COLORMAP_CHOICES) / grid_size_x)
         tile_size = math.floor(hello_imgui.em_size())
         texture = torch.ones((grid_size_y * tile_size, grid_size_x * tile_size, 4), device='cuda', dtype=torch.float32)
 
         for x in range(grid_size_x):
             for y in range(grid_size_y):
-                if x * grid_size_y + y >= len(ColorMapState().COLORMAP_CHOICES):
+                if x * grid_size_y + y >= len(ColorMapState.COLORMAP_CHOICES):
                     break
                 idx = x * grid_size_y + y
-                color_map = ColorMapState().COLORMAP_CHOICES[idx]
+                color_map = ColorMapState.COLORMAP_CHOICES[idx]
 
                 gradient = torch.linspace(0, 1, steps=tile_size, device='cuda')
                 gradient = gradient.unsqueeze(0).repeat(tile_size, 1).unsqueeze(0)

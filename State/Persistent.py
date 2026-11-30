@@ -7,7 +7,6 @@ from typing import Any, ClassVar
 
 import yaml
 
-import Framework
 from Logging import Logger
 from ICGui.util.Singleton import Singleton
 from ICGui.util.Dataclasses import apply_overrides

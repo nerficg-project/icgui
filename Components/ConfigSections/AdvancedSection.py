@@ -25,9 +25,6 @@ class AdvancedSection(Section):
 
     GUI_SETTINGS_REGEX: ClassVar[re.Pattern] = re.compile('^_icgui_')
 
-    def __post_init__(self):
-        super().__post_init__()
-
     def _render(self):
         if GlobalState().shared.is_training:
             self._render_training_settings()
