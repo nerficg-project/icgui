@@ -17,7 +17,8 @@ from ..HelpIndicator import help_indicator
 class FoveatedSection(Section):
     advanced_section: InitVar[AdvancedSection] = None
 
-    name: str = f'{fa.ICON_FA_EYE} Foveated Rendering'
+    name: str = f'Foveated Rendering'
+    icon: str = f'{fa.ICON_FA_EYE}'
     always_open: bool = False
     default_open: bool = False
     _available_settings: dict[str, dict[str, Any]] = field(init=False)

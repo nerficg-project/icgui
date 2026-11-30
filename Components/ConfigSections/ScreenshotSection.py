@@ -16,7 +16,8 @@ from .Section import Section
 
 @dataclass
 class ScreenshotSection(Section):
-    name: str = f'{fa.ICON_FA_IMAGE} Screenshot'
+    name: str = 'Screenshot'
+    icon: str = fa.ICON_FA_IMAGE
     always_open: bool = False
     default_open: bool = False
 

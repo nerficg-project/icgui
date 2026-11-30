@@ -13,7 +13,8 @@ from .Section import Section
 
 @dataclass
 class OverlaysSection(Section):
-    name: str = f'{fa.ICON_FA_LAYER_GROUP} Overlays'
+    name: str = 'Overlays'
+    icon: str = fa.ICON_FA_LAYER_GROUP
     always_open: bool = False
     default_open: bool = False
 

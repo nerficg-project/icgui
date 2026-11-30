@@ -21,7 +21,8 @@ from .Section import Section
 
 @dataclass
 class CameraSection(Section):
-    name: str = f'{fa.ICON_FA_VIDEO} Camera'
+    name: str = 'Camera'
+    icon: str = fa.ICON_FA_VIDEO
     always_open: bool = False
     default_open: bool = False
 

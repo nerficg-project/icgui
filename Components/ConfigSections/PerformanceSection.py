@@ -15,7 +15,8 @@ from ..HelpIndicator import help_indicator
 
 @dataclass
 class PerformanceSection(Section):
-    name: str = f'{fa.ICON_FA_STOPWATCH} Performance'
+    name: str = 'Performance'
+    icon: str = fa.ICON_FA_STOPWATCH
     always_open: bool = True
     default_open: bool = False
 

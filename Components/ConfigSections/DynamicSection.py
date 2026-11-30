@@ -13,7 +13,8 @@ from .Section import Section
 
 @dataclass
 class DynamicSection(Section):
-    name: str = f'{fa.ICON_FA_PERSON_RUNNING} Dynamic Scenes'
+    name: str = 'Dynamic Scenes'
+    icon: str = fa.ICON_FA_PERSON_RUNNING
     always_open: bool = False
     default_open: bool = False
 

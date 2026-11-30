@@ -10,6 +10,7 @@ from ICGui.State import PersistentState
 @dataclass
 class Section:
     name: str = 'Section'
+    icon: str = ''  # FontAwesome glyph shown before the name
     always_open: bool = False
     default_open: bool = False
     flags: imgui.TreeNodeFlags_ = 0
@@ -25,7 +26,7 @@ class Section:
     def render(self):
         """Render the section header and its content if open."""
         if self.always_open:
-            imgui.separator_text(self.name)
+            imgui.separator_text(self.label)
             self._render()
             imgui.spacing()
             return
@@ -33,7 +34,7 @@ class Section:
         flags = self.flags
         if self.default_open or PersistentState().section_expanded.get(self.name, False):
             flags |= imgui.TreeNodeFlags_.default_open
-        is_open, keep_open = imgui.collapsing_header(f'{self.name}##header', not self._hidden, flags)
+        is_open, keep_open = imgui.collapsing_header(f'{self.label}###{self.name}', not self._hidden, flags)
         if is_open:
             PersistentState().section_expanded[self.name] = True
             self._render()
@@ -46,6 +47,10 @@ class Section:
 
     def _render(self):
         pass
+
+    @property
+    def label(self) -> str:
+        return f'{self.icon} {self.name}' if self.icon else self.name
 
     @property
     def hidden(self) -> bool:

@@ -16,7 +16,8 @@ from .Section import Section
 
 @dataclass
 class AdvancedSection(Section):
-    name: str = f'{fa.ICON_FA_TOOLBOX} Advanced Settings'
+    name: str = 'Advanced Settings'
+    icon: str = fa.ICON_FA_TOOLBOX
     always_open: bool = False
     default_open: bool = False
 

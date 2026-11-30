@@ -10,7 +10,8 @@ from .Section import Section
 
 @dataclass
 class DebugInfoSection(Section):
-    name: str = f'{fa.ICON_FA_CODE} Debug Info'
+    name: str = 'Debug Info'
+    icon: str = fa.ICON_FA_CODE
     always_open: bool = False
     default_open: bool = False
 

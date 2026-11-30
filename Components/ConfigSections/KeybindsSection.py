@@ -12,7 +12,8 @@ from .Section import Section
 
 @dataclass
 class KeybindsSection(Section):
-    name: str = f'{fa.ICON_FA_KEYBOARD} Keybinds'
+    name: str = 'Keybinds'
+    icon: str = fa.ICON_FA_KEYBOARD
     always_open: bool = False
     default_open: bool = False
 

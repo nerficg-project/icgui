@@ -17,7 +17,8 @@ from .Section import Section
 
 @dataclass
 class OutputSelectionSection(Section):
-    name: str = f'{fa.ICON_FA_BRUSH} Output Selection'
+    name: str = 'Output Selection'
+    icon: str = fa.ICON_FA_BRUSH
     always_open: bool = False
     default_open: bool = False
     _color_map_previews: imgui.ImTextureRef | None = None

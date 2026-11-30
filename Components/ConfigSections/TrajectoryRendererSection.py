@@ -345,7 +345,8 @@ class KeyframeSegmentedAnimation(Animation):
 class TrajectoryRendererSection(Section):
     camera_section: InitVar[CameraSection] = None
 
-    name: str = f'{fa.ICON_FA_BEZIER_CURVE} Trajectory Renderer'
+    name: str = 'Trajectory Renderer'
+    icon: str = fa.ICON_FA_BEZIER_CURVE
     always_open: bool = False
     default_open: bool = False
     change_highlight_duration: float = 1.0  # Seconds to highlight a keyframe after it's changed

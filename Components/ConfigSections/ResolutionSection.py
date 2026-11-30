@@ -13,7 +13,8 @@ from .Section import Section
 
 @dataclass
 class ResolutionSection(Section):
-    name: str = f'{fa.ICON_FA_EXPAND} Resolution'
+    name: str = 'Resolution'
+    icon: str = fa.ICON_FA_EXPAND
     always_open: bool = False
     default_open: bool = False
 

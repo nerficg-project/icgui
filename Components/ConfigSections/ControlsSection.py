@@ -11,7 +11,8 @@ from .Section import Section
 
 @dataclass
 class ControlsSection(Section):
-    name: str = f'{fa.ICON_FA_GAMEPAD} Viewer Controls'
+    name: str = 'Viewer Controls'
+    icon: str = fa.ICON_FA_GAMEPAD
     always_open: bool = False
     default_open: bool = False
 

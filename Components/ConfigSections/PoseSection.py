@@ -17,7 +17,8 @@ from .Section import Section
 
 @dataclass
 class PoseSection(Section):
-    name: str = f'{fa.ICON_FA_LOCATION_DOT} Pose'
+    name: str = 'Pose'
+    icon: str = fa.ICON_FA_LOCATION_DOT
     always_open: bool = False
     default_open: bool = False
 
