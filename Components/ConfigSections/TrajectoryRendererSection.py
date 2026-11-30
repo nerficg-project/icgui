@@ -240,9 +240,7 @@ class KeyframeSegmentedAnimation(Animation):
                 self._current_keyframe_start = 0
 
         interp_t = (current_frame - self._current_keyframe_start) / self.keyframes[self._current_keyframe].duration
-        from_keyframe = self.keyframes[self._current_keyframe]
-        to_keyframe = self.keyframes[(self._current_keyframe + 1) % len(self.keyframes)]  # Wrap around to the first keyframe at the end
-        c2w, timestamp, camera = self._interpolate(from_keyframe, to_keyframe, interp_t)
+        c2w, timestamp, camera = self._interpolate(self._current_keyframe, interp_t)
 
         setattr(obj, 'c2w', c2w)
         setattr(obj, '_timestamp', timestamp)
@@ -273,14 +271,14 @@ class KeyframeSegmentedAnimation(Animation):
             keyframes = keyframes + [keyframes[0]]  # Add first keyframe to the end for looping
 
         frames = []
-        for from_keyframe, to_keyframe in itertools.pairwise(keyframes):
+        for segment, from_keyframe in enumerate(keyframes[:-1]):
             if grouped:
                 keyframe_frames = []
                 frames.append(keyframe_frames)
             else:
                 keyframe_frames = frames
             for frame in range(from_keyframe.duration):
-                c2w, timestamp, camera = self._interpolate(from_keyframe, to_keyframe, frame / from_keyframe.duration,
+                c2w, timestamp, camera = self._interpolate(segment, frame / from_keyframe.duration,
                                                            with_camera=not c2w_only)
                 keyframe_frames.append(c2w if c2w_only else View(
                     c2w=c2w,
@@ -309,9 +307,11 @@ class KeyframeSegmentedAnimation(Animation):
 
         return frames
 
-    def _interpolate(self, from_keyframe: Keyframe, to_keyframe: Keyframe, interp_t: float,
+    def _interpolate(self, segment: int, interp_t: float,
                      with_camera: bool = True) -> tuple[np.ndarray, float, BaseCamera | None]:
         """Interpolates c2w, timestamp and (optionally) camera between two keyframes."""
+        from_keyframe = self.keyframes[segment]
+        to_keyframe = self.keyframes[(segment + 1) % len(self.keyframes)]  # Wrap around to the first keyframe at the end
         easing_function = EASING_FUNCTION_MAP.get(from_keyframe.easing_function, EasingFunction.linear)
         easing_t = easing_function(interp_t)
 
