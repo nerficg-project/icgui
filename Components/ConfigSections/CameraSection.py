@@ -79,10 +79,12 @@ class CameraSection(Section):
             self._selected_preset = -1  # Deselect preset
         imgui.spacing()
 
-        _, CameraState().constant_fov = styled_toggle(
+        changed, CameraState().constant_fov = styled_toggle(
             'Constant FOV on Window Resize',
             CameraState().constant_fov
         )
+        if changed:
+            CameraState().set_camera(CameraState().current_camera)  # Keep the current FOV when switching modes
         help_indicator('Maintain the same field of view when resizing the image. '
                        'Intuitively, this means increasing the window size "zooms" '
                        'the model, instead of expanding the visible area.')
