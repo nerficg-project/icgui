@@ -91,7 +91,7 @@ class OrbitalControls(BaseControls):
 
     def rotate(self, mouse_delta: tuple[float, float]) -> None:
         """Rotates the camera by the given amount."""
-        if mouse_delta[0] == 0.0 or mouse_delta[1] == 0.0:
+        if mouse_delta[0] == 0.0 and mouse_delta[1] == 0.0:
             return
         yaw = (1 if self.invert_rotation_x else -1) * mouse_delta[0] * self.rotation_speed * math.pi / 90.0
         yaw_quat = quat.from_rotation_vector(yaw * self._yaw_axis)
@@ -117,7 +117,7 @@ class OrbitalControls(BaseControls):
 
     def pan(self, mouse_delta: tuple[float, float]) -> None:
         """Pans the camera by the given amount."""
-        if mouse_delta[0] == 0.0 or mouse_delta[1] == 0.0:
+        if mouse_delta[0] == 0.0 and mouse_delta[1] == 0.0:
             return
 
         x_scale = -1 if self.invert_panning_x else 1
